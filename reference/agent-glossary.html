@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude 原理 · 术语速查表</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · Reference</span>
+  <header class="hero">
+    <h1>Agent 术语速查表</h1>
+    <p class="promise">这不是技术词典，而是给产品经理看的判断表：每个词都回答“它在产品里解决什么问题”。</p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>第一课关键词</h2>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">A</span>
+        <span><b>Agent Loop</b><br>让 AI 不只回答一次，而是“看结果 -> 再判断 -> 再行动”的循环。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">M</span>
+        <span><b>LLM / 模型</b><br>负责理解目标、判断下一步、决定是否需要调用工具。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">T</span>
+        <span><b>Tool / 工具</b><br>让模型接触真实世界，例如读文件、执行命令、搜索资料、修改内容。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">R</span>
+        <span><b>Tool Result / 工具结果</b><br>工具执行后的反馈，例如文件内容、命令输出、报错信息。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">S</span>
+        <span><b>Stop Reason / 停止原因</b><br>模型告诉系统“我还要不要继续调用工具”的信号。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>第二课关键词</h2>
+    <div class="flow">
+      <div class="flow-step tool">
+        <span class="idx">D</span>
+        <span><b>Tool Definition / 工具定义</b><br>告诉模型“这个工具能做什么、需要哪些输入”。像产品里的功能说明书。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">H</span>
+        <span><b>Handler / 处理函数</b><br>工具真正执行的部分。模型只提出“我要用工具”，handler 才负责落地执行。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">M</span>
+        <span><b>Dispatch Map / 分发表</b><br>把“工具名称”对应到“具体处理函数”的清单。像客服系统把不同工单分给不同团队。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">B</span>
+        <span><b>Boundary / 能力边界</b><br>Agent 能触达什么，由工具决定；工具越强，能力越大，风险也越大。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>第三课关键词</h2>
+    <div class="flow">
+      <div class="flow-step risk">
+        <span class="idx">P</span>
+        <span><b>Permission Pipeline / 权限管线</b><br>工具执行前的安全检查流程。先判断能不能执行，再真正执行。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">D</span>
+        <span><b>Deny List / 拒绝列表</b><br>永远不允许的操作清单，比如危险删除、关机、格式化磁盘。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">R</span>
+        <span><b>Permission Rule / 权限规则</b><br>根据上下文判断是否需要审批，例如写到工作区外、删除文件。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">A</span>
+        <span><b>User Approval / 用户审批</b><br>风险操作暂停执行，等用户确认允许或拒绝。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>第四课关键词</h2>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">H</span>
+        <span><b>Hook / 钩子</b><br>系统运行到某个关键节点时，自动触发的扩展动作。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">E</span>
+        <span><b>Event / 事件点</b><br>可以挂钩子的固定时机，例如用户提交、工具执行前、工具执行后、任务停止。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">P</span>
+        <span><b>PreToolUse / 工具执行前</b><br>工具真正执行前触发，适合做权限审批、日志记录、风险拦截。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">O</span>
+        <span><b>PostToolUse / 工具执行后</b><br>工具执行后触发，适合检查输出、记录结果、压缩过大的内容。</span>
+      </div>
+    </div>
+  </section>
+<section class="block"><h2><span class="n">05-20</span>第五到第二十课关键词</h2><div class="flow"><div class="flow-step model"><span class="idx">5</span><span><b>TodoWrite</b><br>这一课只讲一个问题：当任务超过三步时，为什么 Agent 必须先列计划，再动手执行。</span></div><div class="flow-step model"><span class="idx">6</span><span><b>Subagent</b><br>这一课只讲一个问题：为什么复杂任务不能都塞进一个对话里，而要拆成独立子任务。</span></div><div class="flow-step model"><span class="idx">7</span><span><b>Skill Loading</b><br>这一课只讲一个问题：为什么 Agent 不能把所有知识一次性塞进提示词，而要按需加载技能。</span></div><div class="flow-step model"><span class="idx">8</span><span><b>Context Compact</b><br>这一课只讲一个问题：为什么长对话一定要压缩上下文，以及怎样压缩才不丢主线。</span></div><div class="flow-step model"><span class="idx">9</span><span><b>Memory System</b><br>这一课只讲一个问题：上下文压缩会丢细节，为什么还需要一层长期记忆。</span></div><div class="flow-step model"><span class="idx">10</span><span><b>System Prompt</b><br>这一课只讲一个问题：为什么系统提示词不应该写死，而要根据场景动态拼装。</span></div><div class="flow-step model"><span class="idx">11</span><span><b>Error Recovery</b><br>这一课只讲一个问题：Agent 遇到错误时，为什么应该分类恢复，而不是直接失败。</span></div><div class="flow-step model"><span class="idx">12</span><span><b>Task System</b><br>这一课只讲一个问题：当目标很大、周期很长时，为什么仅靠 TodoWrite 不够。</span></div><div class="flow-step model"><span class="idx">13</span><span><b>Background Tasks</b><br>这一课只讲一个问题：慢命令、长测试、长下载，为什么不应该卡住 Agent 主流程。</span></div><div class="flow-step model"><span class="idx">14</span><span><b>Cron Scheduler</b><br>这一课只讲一个问题：当工作不是用户立刻触发，而是按时间触发时，Agent 需要什么机制。</span></div><div class="flow-step model"><span class="idx">15</span><span><b>Agent Teams</b><br>这一课只讲一个问题：复杂工作为什么需要多个 Agent 组队，而不是一个 Agent 从头干到尾。</span></div><div class="flow-step model"><span class="idx">16</span><span><b>Team Protocols</b><br>这一课只讲一个问题：多个 Agent 会说话还不够，为什么还要结构化协议。</span></div><div class="flow-step model"><span class="idx">17</span><span><b>Autonomous Agents</b><br>这一课只讲一个问题：Agent 团队如何从“等 Lead 分配”进化到“自己看板、自己认领”。</span></div><div class="flow-step model"><span class="idx">18</span><span><b>Worktree Isolation</b><br>这一课只讲一个问题：多个 Agent 同时改文件时，为什么必须各干各的，互不干扰。</span></div><div class="flow-step model"><span class="idx">19</span><span><b>MCP Plugin</b><br>这一课只讲一个问题：Agent 怎么用标准协议接入别人写的工具，而不是每接一个系统都重写一遍。</span></div><div class="flow-step model"><span class="idx">20</span><span><b>Comprehensive Agent</b><br>最后一课只讲一个问题：前 19 课看似很多机制，为什么最后仍然归到同一个 Agent Loop。</span></div></div></section>
+</main>
+</body>
+</html>

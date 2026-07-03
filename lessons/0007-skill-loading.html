@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 07 课 · Skill Loading：为什么技能要用到时才加载？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link active" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 07 / 20</span>
+
+  <header class="hero">
+    <h1>Skill Loading：为什么技能要用到时才加载？</h1>
+    <p class="promise">这一课只讲一个问题：Agent 的知识和流程越来越多时，为什么不能全塞进提示词，而要按需加载 Skill。</p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>Agent 产品一旦变强，就会有很多专项能力：写 PRD、查资料、做代码审查、生成课件、操作表格。每种能力都有自己的规则、模板和示例。如果全部塞进 system prompt，模型会背着一大包无关知识做每个任务。</p><p>Skill Loading 解决的是“知识供给效率”：先给模型一个技能目录，让它知道有哪些能力；真正需要时，再加载对应技能的详细说明。</p>
+    <div class="pm-box"><b>PM 应该关心的点：</b>Skill Loading 解决的是“知识供给效率”：先给模型一个技能目录，让它知道有哪些能力；真正需要时，再加载对应技能的详细说明。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比</h2>
+    <p>像公司 SOP。新人不需要每天把财务报销、招聘流程、合同审批、发布规范全部背一遍。更合理的是：知道有这些 SOP，遇到报销任务时打开报销 SOP，遇到发布任务时打开发布 SOP。</p><p>Skill 就是 Agent 的 SOP。按需打开，既省空间，也减少干扰。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="grid-2"><div class="card"><span class="tag">概念</span><h3>Skill</h3><p class="muted">一组可复用的任务说明、流程、模板、脚本或参考资料。</p></div><div class="card"><span class="tag">概念</span><h3>技能索引</h3><p class="muted">先让模型看到技能名称和简介，用来判断是否相关。</p></div><div class="card"><span class="tag">概念</span><h3>按需加载</h3><p class="muted">只有任务需要时，才读取完整 Skill 内容。</p></div><div class="card"><span class="tag">概念</span><h3>tool_result 注入</h3><p class="muted">加载到的 Skill 内容以工具结果形式回到模型，而不是永远塞在 system prompt。</p></div></div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图或流程图</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>用户提出任务：</b>例如：帮我做课程、审代码、整理表格。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>模型查看技能索引：</b>判断哪个 Skill 和当前任务相关。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>调用加载工具：</b>读取对应 Skill 的完整说明。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>按 Skill 执行：</b>按照专门流程、模板和约束完成任务。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>未命中则不用加载：</b>避免无关技能挤占上下文。</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现</h2>
+    <p>原课程强调：Skill 不应该全塞进 system prompt。更好的方式是把 Skill 当成可按需读取的资源，通过工具加载后再交给模型。</p><p>这会带来一个产品好处：你可以持续扩展技能库，但每次任务只加载必要部分。</p>
+    <div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。每题都对应这节课的核心判断。</p>
+    <div class="quiz">
+<div class="question"><p>1. Skill Loading 主要解决什么问题？</p><div class="options">
+<button data-correct="true">按需供给知识</button>
+<button data-correct="false">让模型不看资料</button>
+<button data-correct="false">让工具全部消失</button>
+</div><div class="answer">答案：按需供给知识。技能越多，越需要按需加载，避免上下文拥挤。</div></div>
+<div class="question"><p>2. 技能索引的作用是什么？</p><div class="options">
+<button data-correct="true">帮助选择技能</button>
+<button data-correct="false">直接执行命令</button>
+<button data-correct="false">保存所有记忆</button>
+</div><div class="answer">答案：帮助选择技能。索引先告诉模型有哪些技能和适用场景。</div></div>
+<div class="question"><p>3. 为什么不要把所有 Skill 都塞进 system prompt？</p><div class="options">
+<button data-correct="true">无关信息会干扰</button>
+<button data-correct="false">模型会立刻变快</button>
+<button data-correct="false">用户看不到按钮</button>
+</div><div class="answer">答案：无关信息会干扰。大量无关规则会挤占上下文并影响判断。</div></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span>哪些重复任务值得沉淀成 Skill？不要把一次性经验都做成技能。</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span>Skill 简介要能帮助模型判断是否该加载。</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span>Skill 内容要有清晰输入、输出、步骤和边界。</span></div>
+<div class="flow-step result"><span class="idx">4</span><span>要允许 Skill 更新，否则流程会随着业务变化变旧。</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s07_skill_loading" target="_blank">s07: Skill Loading</a>。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0006-subagent.html">上一课：Subagent</a> · 第 07 课 / 共 20 课 · <a href="0008-context-compact.html">下一课：Context Compact</a></div>
+    <div>建议复习方式：明天用一句话回答“Skill Loading 解决了 Agent 产品里的什么问题？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

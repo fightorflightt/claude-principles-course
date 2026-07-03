@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 15 课 · Agent Teams：为什么一个 Agent 不够？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link active" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 15 / 20</span>
+
+  <header class="hero">
+    <h1>Agent Teams：为什么一个 Agent 不够？</h1>
+    <p class="promise">这一课只讲一个问题：复杂目标为什么需要多个 Agent 分工，而不是让一个 Agent 从头扛到尾。</p>
+  </header>
+
+  <section class="block"><h2><span class="n">01</span>产品经理视角的业务问题</h2><p>当任务变大，一个 Agent 既要计划、执行、检查、汇总，又要维护上下文，很容易成为瓶颈。即使有 Subagent，协作也需要更稳定的通信方式。</p><p>Agent Teams 解决的是团队化协作：Lead Agent 负责目标和协调，队友 Agent 负责专项任务，彼此通过收件箱或消息总线交换信息。</p><div class="pm-box"><b>PM 应该关心的点：</b>Agent Teams 解决的是团队化协作：Lead Agent 负责目标和协调，队友 Agent 负责专项任务，彼此通过收件箱或消息总线交换信息。</div></section>
+  <section class="block"><h2><span class="n">02</span>生活类比</h2><p>像一个产品团队。PM 不会自己做用户研究、设计、开发、测试和运营，而是让不同角色并行推进。关键不是“人多”，而是分工、同步和汇总机制。</p></section>
+  <section class="block"><h2><span class="n">03</span>最少必要概念</h2><div class="grid-2"><div class="card"><span class="tag">概念</span><h3>Lead Agent</h3><p class="muted">负责拆任务、协调队友、汇总结果。</p></div><div class="card"><span class="tag">概念</span><h3>Teammate Agent</h3><p class="muted">负责一个方向或角色。</p></div><div class="card"><span class="tag">概念</span><h3>Inbox</h3><p class="muted">Agent 之间收发消息的地方。</p></div><div class="card"><span class="tag">概念</span><h3>消息总线</h3><p class="muted">让任务、结果、状态在队伍中流动。</p></div></div></section>
+  <section class="block"><h2><span class="n">04</span>结构图或流程图</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>Lead 接收大目标：</b>判断需要哪些角色或方向。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>启动队友 Agent：</b>给每个队友分配专项任务。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>队友独立工作：</b>各自调用工具完成任务。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>通过 Inbox 汇报：</b>发送结果、问题或请求。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>Lead 汇总决策：</b>合并结果，决定下一步。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">05</span>最少技术实现</h2><p>原课程使用文件收件箱和队友线程来模拟多 Agent 团队。每个队友有自己的工作循环，消息通过文件或队列传递。</p><p>这为后续 Team Protocols 和 Autonomous Agents 铺路：先有团队，再有规则，再有自治。</p><div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div></section>
+  <section class="block"><h2><span class="n">06</span>理解检查题</h2><p class="muted">凭印象选。每题都对应这节课的核心判断。</p><div class="quiz">
+<div class="question"><p>1. Agent Teams 解决什么问题？</p><div class="options">
+<button data-correct="true">复杂任务分工</button>
+<button data-correct="false">页面排版</button>
+<button data-correct="false">字体选择</button>
+</div><div class="answer">答案：复杂任务分工。多 Agent 可以并行处理不同方向。</div></div>
+<div class="question"><p>2. Lead Agent 的核心职责是什么？</p><div class="options">
+<button data-correct="true">协调和汇总</button>
+<button data-correct="false">做所有细节</button>
+<button data-correct="false">隐藏所有消息</button>
+</div><div class="answer">答案：协调和汇总。Lead 管目标和整合，不必亲自做每一步。</div></div>
+<div class="question"><p>3. Inbox 的作用是什么？</p><div class="options">
+<button data-correct="true">队友通信</button>
+<button data-correct="false">保存 CSS</button>
+<button data-correct="false">压缩图片</button>
+</div><div class="answer">答案：队友通信。Agent 之间需要稳定的消息通道。</div></div>
+</div></section>
+  <section class="block"><h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>1：</b>哪些任务需要角色分工，而不是单 Agent？</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>2：</b>队友结果如何汇总，谁做最终判断？</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>3：</b>团队消息是否可追踪，避免结果丢失？</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>4：</b>用户需要看到团队过程，还是只看最终答案？</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">08</span>参考来源</h2><p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s15_agent_teams" target="_blank">s15: Agent Teams</a>。</p><p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p></section>
+
+  <div class="footer"><div>课程导航：<a href="0014-cron-scheduler.html">上一课：Cron Scheduler</a> · 第 15 课 / 共 20 课 · <a href="0016-team-protocols.html">下一课：Team Protocols</a></div><div>建议复习方式：明天用一句话回答“Agent Teams 解决了 Agent 产品里的什么问题？”</div></div>
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

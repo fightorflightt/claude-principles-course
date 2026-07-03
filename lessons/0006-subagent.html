@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 06 课 · Subagent：为什么大任务要拆给子 Agent？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link active" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 06 / 20</span>
+
+  <header class="hero">
+    <h1>Subagent：为什么大任务要拆给子 Agent？</h1>
+    <p class="promise">这一课只讲一个问题：当任务太大、信息太杂时，为什么要派一个“独立上下文”的子 Agent，而不是让主 Agent 硬扛到底。</p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>第 05 课的 TodoWrite 让 Agent 有了计划，但计划再清楚，也挡不住一个问题：上下文会越来越脏。比如“重构整个认证模块”，主 Agent 既要读旧代码、找接口、改文件、跑测试，还要记住用户最初目标。信息堆在同一个对话里，注意力很容易漂移。</p><p>Subagent 解决的不是“多一个人显得热闹”，而是上下文隔离：把一个边界清楚的子任务交给一个独立 Agent，它只拿到完成这件事所需的信息，最后把结果带回主 Agent。</p>
+    <div class="pm-box"><b>PM 应该关心的点：</b>Subagent 解决的不是“多一个人显得热闹”，而是上下文隔离：把一个边界清楚的子任务交给一个独立 Agent，它只拿到完成这件事所需的信息，最后把结果带回主 Agent。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比</h2>
+    <p>像你做一个产品改版。你不会把用户访谈、竞品分析、数据核对、页面验收都塞给同一个人从头做到尾。你会把“整理竞品登录流程”单独交给一个同事，把“检查埋点口径”交给另一个同事。</p><p>他们各自只看自己需要的资料，最后把结论交回给你。你作为 PM 负责判断这些结论如何合并进总方案。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="grid-2"><div class="card"><span class="tag">概念</span><h3>主 Agent</h3><p class="muted">像项目负责人，负责理解总目标、拆任务、汇总结果。</p></div><div class="card"><span class="tag">概念</span><h3>子 Agent</h3><p class="muted">像专项同事，负责一个边界清楚的小任务。</p></div><div class="card"><span class="tag">概念</span><h3>独立 messages[]</h3><p class="muted">子 Agent 有自己的对话记录，不把搜索噪音、尝试过程塞回主对话。</p></div><div class="card"><span class="tag">概念</span><h3>结果回传</h3><p class="muted">子 Agent 不需要把全过程都带回，只需要返回结论、证据和必要产物。</p></div></div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图或流程图</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>主 Agent 识别大任务：</b>例如：重构认证模块，任务范围过大。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>拆出独立子任务：</b>例如：只分析登录相关文件，或只整理测试失败原因。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>子 Agent 独立执行：</b>它有干净上下文，可以专注完成小任务。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>结果回到主 Agent：</b>主 Agent 只接收摘要、证据和下一步建议。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>主 Agent 继续总控：</b>决定是否继续派子任务、合并结果或收尾。</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现</h2>
+    <p>原课程新增一个 subagent 工具。主 Agent 调用这个工具时，会启动一个独立的小 Agent 循环。关键不是换模型，而是换上下文：子 Agent 有自己的 messages[]，不会污染主对话。</p><p>这也是 Claude Code 这类产品很重要的设计：复杂任务不是无限拉长同一个对话，而是把可独立完成的部分拆出去。</p>
+    <div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。每题都对应这节课的核心判断。</p>
+    <div class="quiz">
+<div class="question"><p>1. Subagent 最核心的价值是什么？</p><div class="options">
+<button data-correct="true">隔离上下文</button>
+<button data-correct="false">美化页面</button>
+<button data-correct="false">替代权限</button>
+</div><div class="answer">答案：隔离上下文。子 Agent 用干净上下文完成子任务，减少主对话被噪音淹没。</div></div>
+<div class="question"><p>2. 主 Agent 不应该把什么都交给子 Agent，为什么？</p><div class="options">
+<button data-correct="true">因为仍需总控</button>
+<button data-correct="false">因为不能调用工具</button>
+<button data-correct="false">因为不能返回结果</button>
+</div><div class="answer">答案：因为仍需总控。主 Agent 要负责拆分边界、判断质量和合并结果。</div></div>
+<div class="question"><p>3. 什么任务最适合派给子 Agent？</p><div class="options">
+<button data-correct="true">边界清楚的研究任务</button>
+<button data-correct="false">一句简单翻译</button>
+<button data-correct="false">没有产出的闲聊</button>
+</div><div class="answer">答案：边界清楚的研究任务。可独立完成、有明确输入输出的任务最适合拆出去。</div></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span>先判断任务是否真的需要拆分：如果只是一步操作，不要制造子 Agent。</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span>给子 Agent 的任务要窄：目标、输入、输出格式必须清楚。</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span>要求子 Agent 返回结论和证据，而不是把所有中间过程倒回来。</span></div>
+<div class="flow-step result"><span class="idx">4</span><span>主 Agent 要保留最终决策权，避免多个子结论无人整合。</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s06_subagent" target="_blank">s06: Subagent</a>。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0005-todo-write.html">上一课：TodoWrite</a> · 第 06 课 / 共 20 课 · <a href="0007-skill-loading.html">下一课：Skill Loading</a></div>
+    <div>建议复习方式：明天用一句话回答“Subagent 解决了 Agent 产品里的什么问题？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

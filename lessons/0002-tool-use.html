@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 02 课 · Tool Use：为什么工具决定 Agent 的能力边界</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link active" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 02 / 20</span>
+
+  <header class="hero">
+    <h1>Tool Use：为什么工具决定 Agent 的能力边界？</h1>
+    <p class="promise">
+      第 1 课你学了 Agent Loop：模型可以“看结果后继续行动”。这一课只讲一个问题：
+      <strong>模型到底靠什么接触真实世界？答案是工具。</strong>
+    </p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>很多人评价 AI 产品时，只问“模型聪不聪明”。但对 Claude Code 这类 Agent 来说，更关键的问题是：<b>它能不能拿到完成任务所需的工具。</b></p>
+    <p>一个模型再会推理，如果没有读文件工具，就看不到项目内容；没有写文件工具，就不能修改内容；没有执行工具，就不能验证结果。</p>
+    <div class="pm-box">
+      <b>PM 应该关心的点：</b>工具不是附属功能，而是 Agent 的能力边界。你给它什么工具，它才可能做什么事。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比：一个只会出主意的人 vs 有工作台的人</h2>
+    <p>想象你请一个运营同事帮你整理活动数据。</p>
+    <div class="grid-2">
+      <div class="card">
+        <span class="tag">没有工具</span>
+        <h3>只能给建议</h3>
+        <p class="muted">他可以告诉你“应该看转化率、留存率”，但没有后台权限、表格和导出工具，就只能停在建议层。</p>
+      </div>
+      <div class="card">
+        <span class="tag">有工具</span>
+        <h3>能直接推进</h3>
+        <p class="muted">他能登录后台、导出数据、清洗表格、生成结论。能力从“说”变成“做”。</p>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:14px;">Agent 也是一样。模型像人脑，工具像工作台。没有工作台，再聪明也只能口头分析。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="flow">
+      <div class="flow-step tool">
+        <span class="idx">1</span>
+        <span><b>工具定义：</b>告诉模型“有哪些工具、每个工具能做什么、需要哪些参数”。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span><b>工具选择：</b>模型根据任务判断要不要用工具，以及用哪个工具。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">3</span>
+        <span><b>处理函数：</b>系统真正执行工具，比如读取文件、写入文件、运行命令。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">4</span>
+        <span><b>结果回传：</b>工具结果回到模型，模型继续判断下一步。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图：新增工具时，循环不用变</h2>
+    <div class="diagram" aria-label="Tool Use 流程图">
+      <div class="loop">
+        <div class="node">
+          <b>模型</b>
+          <span>判断下一步需要读文件、写文件，还是执行命令。</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>工具分发表</b>
+          <span>按工具名找到对应处理方式。</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>专用工具</b>
+          <span>read_file、write_file、bash 等工具执行动作。</span>
+        </div>
+      </div>
+      <div class="return">工具结果返回模型，继续进入第 1 课的 Agent Loop。</div>
+    </div>
+    <p class="muted" style="margin-top:14px;">原课程的关键洞察是：<b>加工具不需要改 Agent Loop。</b>循环仍然是“模型判断 -> 工具执行 -> 结果回传”，只是工具箱变丰富了。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现：为什么不用一个 bash 工具包打天下？</h2>
+    <p>第 1 课里，最小 Agent 只有一个 bash 工具，什么都通过命令行做。这样能跑通，但产品风险很高。</p>
+    <div class="grid-2">
+      <div class="card">
+        <span class="tag">只用 bash</span>
+        <h3>自由，但难控</h3>
+        <p class="muted">像给实习生一张万能门禁卡。他什么都可能做，但也更容易误删、误改、越界。</p>
+      </div>
+      <div class="card">
+        <span class="tag">专用工具</span>
+        <h3>受控，更清晰</h3>
+        <p class="muted">比如 read_file 只负责读文件，write_file 只负责写文件。每个工具边界更明确，也更容易做权限控制。</p>
+      </div>
+    </div>
+    <div class="pm-box">
+      <b>产品翻译：</b>专用工具不是为了炫技，而是为了让能力可描述、可限制、可审计。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。答错也没关系，重点是把“工具决定边界”这件事记住。</p>
+    <div class="quiz">
+      <div class="question">
+        <p>1. Agent 的工具最主要决定什么？</p>
+        <div class="options">
+          <button data-correct="true">它能做什么</button>
+          <button data-correct="false">页面好不好看</button>
+          <button data-correct="false">模型来自哪里</button>
+        </div>
+        <div class="answer">答案：它能做什么。模型负责判断，工具负责触达真实世界。</div>
+      </div>
+
+      <div class="question">
+        <p>2. 新增一个工具时，原课程强调什么不应该被改动？</p>
+        <div class="options">
+          <button data-correct="false">所有提示词</button>
+          <button data-correct="true">核心循环</button>
+          <button data-correct="false">用户界面</button>
+        </div>
+        <div class="answer">答案：核心循环。新增工具时，应该扩展工具定义和处理函数，而不是重写 Agent Loop。</div>
+      </div>
+
+      <div class="question">
+        <p>3. 为什么专用工具通常比万能 bash 更适合产品化？</p>
+        <div class="options">
+          <button data-correct="false">因为名字更短</button>
+          <button data-correct="false">因为成本更低</button>
+          <button data-correct="true">因为边界更清楚</button>
+        </div>
+        <div class="answer">答案：因为边界更清楚。专用工具更容易限制路径、记录行为、控制权限。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <p>下次你看到一个 AI Agent 产品，不要只问“用了什么大模型”，先问这 4 个问题：</p>
+    <div class="flow">
+      <div class="flow-step tool">
+        <span class="idx">1</span>
+        <span>它接了哪些工具？这些工具覆盖用户的核心任务了吗？</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span>模型知道每个工具能做什么、什么时候该用吗？</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">3</span>
+        <span>每个工具有没有明确边界，比如只能读某个目录、只能写某类文件？</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">4</span>
+        <span>工具执行后的结果会不会回到模型，继续形成下一步判断？</span>
+      </div>
+    </div>
+    <div class="pm-box">
+      <b>今天的判断力：</b>Agent 产品的能力地图，本质上就是一张工具地图。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程第 2 课：<a href="https://github.com/shareAI-lab/learn-claude-code/blob/main/docs/zh/s02-tool-use.md" target="_blank">s02: Tool Use</a>。原课程强调：新增工具时，Agent Loop 不需要改，只要新增工具定义、handler 和分发规则。</p>
+    <p>工具调用机制可继续参考 Anthropic 官方文档：<a href="https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/overview" target="_blank">Tool use overview</a>。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0001-agent-loop.html">上一课：Agent Loop</a> · 第 02 课 / 共 20 课 · <a href="0003-permission-system.html">下一课：Permission System</a></div>
+    <div>建议复习方式：明天直接回答一句话：“为什么工具决定 Agent 的能力边界？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。比如：“能不能用小程序后台的例子讲 Tool Use？”</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 11 课 · Error Recovery：错误为什么不是任务结束？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link active" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 11 / 20</span>
+
+  <header class="hero">
+    <h1>Error Recovery：错误为什么不是任务结束？</h1>
+    <p class="promise">这一课只讲一个问题：Agent 遇到错误时，为什么不应该立刻失败，而要先判断错误类型，再选择恢复策略。</p>
+  </header>
+
+  <section class="block"><h2><span class="n">01</span>产品经理视角的业务问题</h2><p>真实任务里，Agent 一定会遇到错误：上下文太长、输出超过 token、工具超时、网络失败、权限被拒绝、模型返回异常。没有错误恢复，Agent 就像一个只会顺风工作的实习生，稍微遇到问题就停住。</p><p>Error Recovery 解决的是韧性：把错误当成新的输入，让系统判断是重试、压缩上下文、换策略、降级执行，还是明确请用户介入。</p><div class="pm-box"><b>PM 应该关心的点：</b>Error Recovery 解决的是韧性：把错误当成新的输入，让系统判断是重试、压缩上下文、换策略、降级执行，还是明确请用户介入。</div></section>
+  <section class="block"><h2><span class="n">02</span>生活类比</h2><p>像客服处理工单。用户说“支付失败”，客服不能只回复“失败了”。要先判断：是余额不足、网络问题、风控拦截，还是系统故障。不同原因对应不同处理方式。</p><p>Agent 的错误恢复也是这样：先分类，再处理。</p></section>
+  <section class="block"><h2><span class="n">03</span>最少必要概念</h2><div class="grid-2"><div class="card"><span class="tag">概念</span><h3>错误分类</h3><p class="muted">先判断错误属于上下文、token、工具、网络、权限还是模型问题。</p></div><div class="card"><span class="tag">概念</span><h3>Retry</h3><p class="muted">临时失败可以重试，但不能无限重试。</p></div><div class="card"><span class="tag">概念</span><h3>Compact</h3><p class="muted">上下文太满时，先压缩再继续。</p></div><div class="card"><span class="tag">概念</span><h3>Fallback</h3><p class="muted">原方法走不通时，换更小范围、更保守的方法。</p></div></div></section>
+  <section class="block"><h2><span class="n">04</span>结构图或流程图</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>工具或模型报错：</b>例如超时、token 不够、权限被拒绝。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>系统判断错误类型：</b>区分临时故障、容量问题、风险问题。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>选择恢复动作：</b>重试、压缩、降级、换模型或请求用户。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>恢复结果回到循环：</b>Agent 根据恢复后的信息继续判断。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>无法恢复时明确停下：</b>给用户说明原因和可选下一步。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">05</span>最少技术实现</h2><p>原课程把错误恢复接入 Agent Loop：错误不是直接让程序崩掉，而是被捕获、分类、处理，再回到循环。</p><p>其中常见策略包括：token 不够时升级或压缩，上下文压力大时 compact，临时 API 问题走 retry，权限类问题则不能静默绕过。</p><div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div></section>
+  <section class="block"><h2><span class="n">06</span>理解检查题</h2><p class="muted">凭印象选。每题都对应这节课的核心判断。</p><div class="quiz">
+<div class="question"><p>1. Error Recovery 的第一步是什么？</p><div class="options">
+<button data-correct="true">识别错误类型</button>
+<button data-correct="false">隐藏错误</button>
+<button data-correct="false">删除任务</button>
+</div><div class="answer">答案：识别错误类型。不分类就无法选择正确恢复策略。</div></div>
+<div class="question"><p>2. 上下文太满更适合什么策略？</p><div class="options">
+<button data-correct="true">压缩上下文</button>
+<button data-correct="false">无限重试</button>
+<button data-correct="false">跳过权限</button>
+</div><div class="answer">答案：压缩上下文。上下文问题不是靠重复执行解决的。</div></div>
+<div class="question"><p>3. 权限被拒绝时应该怎么做？</p><div class="options">
+<button data-correct="true">告诉用户并停下</button>
+<button data-correct="false">偷偷换工具绕过</button>
+<button data-correct="false">假装成功</button>
+</div><div class="answer">答案：告诉用户并停下。权限类问题必须尊重边界。</div></div>
+</div></section>
+  <section class="block"><h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>1：</b>哪些错误可以自动恢复，哪些必须让用户知道？</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>2：</b>重试次数要有限制，避免系统陷入循环。</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>3：</b>错误提示要给出可行动下一步，而不是只显示技术报错。</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>4：</b>恢复机制不能绕过权限和安全规则。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">08</span>参考来源</h2><p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s11_error_recovery" target="_blank">s11: Error Recovery</a>。</p><p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p></section>
+
+  <div class="footer"><div>课程导航：<a href="0010-system-prompt.html">上一课：System Prompt</a> · 第 11 课 / 共 20 课 · <a href="0012-task-system.html">下一课：Task System</a></div><div>建议复习方式：明天用一句话回答“Error Recovery 解决了 Agent 产品里的什么问题？”</div></div>
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 13 课 · Background Tasks：为什么慢操作要放后台？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link active" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 13 / 20</span>
+
+  <header class="hero">
+    <h1>Background Tasks：为什么慢操作要放后台？</h1>
+    <p class="promise">这一课只讲一个问题：长时间运行的工具调用，为什么不应该卡住主 Agent。</p>
+  </header>
+
+  <section class="block"><h2><span class="n">01</span>产品经理视角的业务问题</h2><p>真实开发任务里，有些操作就是慢：跑完整测试、安装依赖、构建项目、扫描大量文件。如果 Agent 一直等待这个工具结束，主流程就被卡住，用户也不知道它在做什么。</p><p>Background Tasks 解决的是非阻塞执行：慢操作放后台跑，主 Agent 可以继续处理其他信息，后台完成后再把结果注入回来。</p><div class="pm-box"><b>PM 应该关心的点：</b>Background Tasks 解决的是非阻塞执行：慢操作放后台跑，主 Agent 可以继续处理其他信息，后台完成后再把结果注入回来。</div></section>
+  <section class="block"><h2><span class="n">02</span>生活类比</h2><p>像餐厅炖汤。厨房开始炖汤后，服务员不会站在锅旁边一小时不动。他会继续接待客人，汤好了再收到提醒。</p></section>
+  <section class="block"><h2><span class="n">03</span>最少必要概念</h2><div class="grid-2"><div class="card"><span class="tag">概念</span><h3>后台任务</h3><p class="muted">独立运行的长耗时操作。</p></div><div class="card"><span class="tag">概念</span><h3>非阻塞</h3><p class="muted">主 Agent 不被慢操作卡住。</p></div><div class="card"><span class="tag">概念</span><h3>完成通知</h3><p class="muted">后台完成后把结果放回消息流。</p></div><div class="card"><span class="tag">概念</span><h3>输出摘要</h3><p class="muted">长输出需要整理，否则会污染上下文。</p></div></div></section>
+  <section class="block"><h2><span class="n">04</span>结构图或流程图</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>Agent 发现慢操作：</b>例如测试或构建。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>把操作放到后台：</b>创建后台任务继续运行。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>主流程继续：</b>Agent 可以处理其他步骤或等待用户。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>后台完成通知：</b>结果被注入回对话。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>Agent 继续判断：</b>根据结果修复、重试或收尾。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">05</span>最少技术实现</h2><p>原课程用后台线程运行慢命令，并通过通知队列把完成结果合并回消息。</p><p>关键是：后台任务不是丢出去不管，而是有生命周期、有结果通知、有机会重新进入 Agent Loop。</p><div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div></section>
+  <section class="block"><h2><span class="n">06</span>理解检查题</h2><p class="muted">凭印象选。每题都对应这节课的核心判断。</p><div class="quiz">
+<div class="question"><p>1. Background Tasks 适合什么场景？</p><div class="options">
+<button data-correct="true">长耗时操作</button>
+<button data-correct="false">一句翻译</button>
+<button data-correct="false">改标题颜色</button>
+</div><div class="answer">答案：长耗时操作。慢测试、构建、下载适合后台化。</div></div>
+<div class="question"><p>2. 后台任务完成后需要什么？</p><div class="options">
+<button data-correct="true">结果通知</button>
+<button data-correct="false">自动丢弃</button>
+<button data-correct="false">关闭页面</button>
+</div><div class="answer">答案：结果通知。结果必须回到主流程供 Agent 判断。</div></div>
+<div class="question"><p>3. 后台化最大的体验价值是什么？</p><div class="options">
+<button data-correct="true">不阻塞主流程</button>
+<button data-correct="false">让用户更难知道进度</button>
+<button data-correct="false">隐藏错误</button>
+</div><div class="answer">答案：不阻塞主流程。用户和 Agent 不必被一个慢操作卡住。</div></div>
+</div></section>
+  <section class="block"><h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>1：</b>哪些操作超过几秒就应该显示后台状态？</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>2：</b>用户是否能看到后台任务还在运行？</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>3：</b>后台失败时是否有明确通知？</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>4：</b>后台输出是否需要摘要，避免把上下文塞爆？</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">08</span>参考来源</h2><p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s13_background_tasks" target="_blank">s13: Background Tasks</a>。</p><p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p></section>
+
+  <div class="footer"><div>课程导航：<a href="0012-task-system.html">上一课：Task System</a> · 第 13 课 / 共 20 课 · <a href="0014-cron-scheduler.html">下一课：Cron Scheduler</a></div><div>建议复习方式：明天用一句话回答“Background Tasks 解决了 Agent 产品里的什么问题？”</div></div>
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

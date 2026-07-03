@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 19 课 · MCP Plugin：Agent 如何接入外部工具？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link active" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 19 / 20</span>
+
+  <header class="hero">
+    <h1>MCP Plugin：Agent 如何接入外部工具？</h1>
+    <p class="promise">这一课只讲一个问题：Agent 如何用标准协议接入外部工具，而不是每接一个系统都重新开发。</p>
+  </header>
+
+  <section class="block"><h2><span class="n">01</span>产品经理视角的业务问题</h2><p>真实 Agent 产品不会只操作本地文件。它可能要接 GitHub、数据库、浏览器、Figma、飞书、Notion、内部系统。每个系统都单独接入，会让成本和维护量爆炸。</p><p>MCP 解决的是插件化生态：外部工具用标准协议暴露能力，Agent 负责发现、组装、调用，不需要知道工具是谁写的。</p><div class="pm-box"><b>PM 应该关心的点：</b>MCP 解决的是插件化生态：外部工具用标准协议暴露能力，Agent 负责发现、组装、调用，不需要知道工具是谁写的。</div></section>
+  <section class="block"><h2><span class="n">02</span>生活类比</h2><p>像 USB-C。电脑不需要为每个品牌的硬盘、显示器、扩展坞设计专用接口。只要大家遵守同一套标准，就能连接和通信。MCP 就是 Agent 工具生态里的标准插座。</p></section>
+  <section class="block"><h2><span class="n">03</span>最少必要概念</h2><div class="grid-2"><div class="card"><span class="tag">概念</span><h3>MCP</h3><p class="muted">Model Context Protocol，模型应用连接外部工具的标准协议。</p></div><div class="card"><span class="tag">概念</span><h3>MCP Server</h3><p class="muted">提供工具的一方，例如数据库工具、浏览器工具。</p></div><div class="card"><span class="tag">概念</span><h3>工具发现</h3><p class="muted">Agent 可以读取外部服务提供哪些工具。</p></div><div class="card"><span class="tag">概念</span><h3>标准调用</h3><p class="muted">按统一格式传参数、拿结果。</p></div></div></section>
+  <section class="block"><h2><span class="n">04</span>结构图或流程图</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>配置 MCP Server：</b>告诉 Agent 有哪些外部工具源。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>发现工具列表：</b>读取工具名称、描述和参数。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>加入工具箱：</b>把外部工具包装成 Agent 可调用工具。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>模型选择工具：</b>像选择本地工具一样选择 MCP 工具。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>结果回到 Agent Loop：</b>外部工具结果继续参与判断。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">05</span>最少技术实现</h2><p>原课程讲 MCP 工具的发现、组装和调用。Agent 不需要为每个工具写死特殊逻辑，而是通过协议理解工具描述和调用方式。</p><p>但接入外部工具后，权限、认证、审计会更重要，因为 Agent 触达的系统边界变大了。</p><div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div></section>
+  <section class="block"><h2><span class="n">06</span>理解检查题</h2><p class="muted">凭印象选。每题都对应这节课的核心判断。</p><div class="quiz">
+<div class="question"><p>1. MCP 的核心价值是什么？</p><div class="options">
+<button data-correct="true">标准化接工具</button>
+<button data-correct="false">替代所有权限</button>
+<button data-correct="false">删除本地工具</button>
+</div><div class="answer">答案：标准化接工具。MCP 降低外部工具接入成本。</div></div>
+<div class="question"><p>2. MCP Server 是什么？</p><div class="options">
+<button data-correct="true">工具提供方</button>
+<button data-correct="false">课程首页</button>
+<button data-correct="false">浏览器样式</button>
+</div><div class="answer">答案：工具提供方。它向 Agent 暴露可调用能力。</div></div>
+<div class="question"><p>3. 接入 MCP 后最要关注什么？</p><div class="options">
+<button data-correct="true">权限认证审计</button>
+<button data-correct="false">按钮圆角</button>
+<button data-correct="false">标题颜色</button>
+</div><div class="answer">答案：权限认证审计。外部工具通常意味着更大权限和风险。</div></div>
+</div></section>
+  <section class="block"><h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>1：</b>哪些外部系统最值得优先接入？不要为了生态而生态。</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>2：</b>每个 MCP 工具需要什么权限和认证？</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>3：</b>用户能否看懂 Agent 正在调用哪个外部系统？</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>4：</b>第三方工具失败时如何降级？</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">08</span>参考来源</h2><p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s19_mcp_plugin" target="_blank">s19: MCP Tools</a>。</p><p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p></section>
+
+  <div class="footer"><div>课程导航：<a href="0018-worktree-isolation.html">上一课：Worktree Isolation</a> · 第 19 课 / 共 20 课 · <a href="0020-comprehensive-agent.html">下一课：Comprehensive Agent</a></div><div>建议复习方式：明天用一句话回答“MCP Plugin 解决了 Agent 产品里的什么问题？”</div></div>
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 10 课 · System Prompt：为什么提示词要运行时组装？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link active" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 10 / 20</span>
+
+  <header class="hero">
+    <h1>System Prompt：为什么提示词要运行时组装？</h1>
+    <p class="promise">这一课只讲一个问题：Agent 的系统提示词为什么不应该是一大段写死的文本，而应该按场景拼装。</p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>Agent 的行为边界来自 system prompt：它是什么角色、在哪里工作、有哪些工具、该遵守什么规则、用户偏好是什么。问题是，这些内容并不是每次任务都一样。</p><p>如果把所有规则写成一大坨固定提示词，后续会难维护、难调试，还会把无关规则塞给模型。运行时组装解决的是“本次任务只带本次需要的规则”。</p>
+    <div class="pm-box"><b>PM 应该关心的点：</b>如果把所有规则写成一大坨固定提示词，后续会难维护、难调试，还会把无关规则塞给模型。运行时组装解决的是“本次任务只带本次需要的规则”。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比</h2>
+    <p>像给团队成员发任务 Brief。你不会每次都把公司所有制度、所有项目背景、所有客户资料发过去。你会按任务组装：这次目标、相关资料、约束、交付格式、注意事项。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="grid-2"><div class="card"><span class="tag">概念</span><h3>System Prompt</h3><p class="muted">模型最高层的行为说明和边界。</p></div><div class="card"><span class="tag">概念</span><h3>分段 Prompt</h3><p class="muted">把角色、规则、工具、环境、偏好拆成模块。</p></div><div class="card"><span class="tag">概念</span><h3>运行时组装</h3><p class="muted">根据当前任务和环境选择相关片段拼起来。</p></div><div class="card"><span class="tag">概念</span><h3>缓存</h3><p class="muted">稳定不变的片段可以复用，减少重复成本。</p></div></div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图或流程图</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>识别当前运行环境：</b>项目路径、工具列表、模式、用户偏好。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>选择相关提示片段：</b>只拿本次需要的规则。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>拼装 system prompt：</b>形成当前任务的行为边界。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>发给模型执行：</b>模型按这次的规则工作。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>环境变化时重组：</b>工具、权限、项目变了，prompt 也随之变化。</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现</h2>
+    <p>原课程强调 prompt 是运行时组装出来的，不是写死的一整段。真实系统里会把不同提示片段分模块维护，再按任务拼接。</p><p>这让后续的 Skill、Memory、权限模式、项目规则都能进入 prompt，但不会每次无脑塞满。</p>
+    <div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。每题都对应这节课的核心判断。</p>
+    <div class="quiz">
+<div class="question"><p>1. System Prompt 主要决定什么？</p><div class="options">
+<button data-correct="true">Agent 行为边界</button>
+<button data-correct="false">浏览器窗口大小</button>
+<button data-correct="false">文件图标颜色</button>
+</div><div class="answer">答案：Agent 行为边界。它告诉模型角色、规则、工具和边界。</div></div>
+<div class="question"><p>2. 为什么要运行时组装？</p><div class="options">
+<button data-correct="true">按场景带规则</button>
+<button data-correct="false">永远使用一套规则</button>
+<button data-correct="false">避免所有配置</button>
+</div><div class="answer">答案：按场景带规则。不同任务需要不同规则组合。</div></div>
+<div class="question"><p>3. 固定大 Prompt 最大问题是什么？</p><div class="options">
+<button data-correct="true">臃肿难维护</button>
+<button data-correct="false">内容太少</button>
+<button data-correct="false">没有标题</button>
+</div><div class="answer">答案：臃肿难维护。规则越堆越多，容易冲突和干扰。</div></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span>哪些规则是全局稳定的？哪些应该按项目注入？</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span>Prompt 冲突时谁优先？比如用户偏好和项目规则冲突。</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span>Prompt 是否可测试？不能只靠感觉改。</span></div>
+<div class="flow-step result"><span class="idx">4</span><span>用户是否需要知道当前 Agent 处于什么模式？</span></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s10_system_prompt" target="_blank">s10: System Prompt</a>。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0009-memory-system.html">上一课：Memory System</a> · 第 10 课 / 共 20 课 · <a href="0011-error-recovery.html">下一课：Error Recovery</a></div>
+    <div>建议复习方式：明天用一句话回答“System Prompt 解决了 Agent 产品里的什么问题？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

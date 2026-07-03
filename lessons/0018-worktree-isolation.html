@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 18 课 · Worktree Isolation：并行工作为什么要隔离目录？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link active" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 18 / 20</span>
+
+  <header class="hero">
+    <h1>Worktree Isolation：并行工作为什么要隔离目录？</h1>
+    <p class="promise">这一课只讲一个问题：多个 Agent 并行修改同一个项目时，为什么必须各干各的目录。</p>
+  </header>
+
+  <section class="block"><h2><span class="n">01</span>产品经理视角的业务问题</h2><p>多 Agent 并行工作会带来一个现实风险：大家都在同一个项目目录里改文件，可能互相覆盖、互相污染、产生冲突，最后没人知道哪个改动是对的。</p><p>Worktree Isolation 解决的是并行隔离：每个任务绑定独立工作目录，Agent 在自己的目录里改，完成后再合并。</p><div class="pm-box"><b>PM 应该关心的点：</b>Worktree Isolation 解决的是并行隔离：每个任务绑定独立工作目录，Agent 在自己的目录里改，完成后再合并。</div></section>
+  <section class="block"><h2><span class="n">02</span>生活类比</h2><p>像多个设计师不能同时在同一个源文件里随便改。更稳的方式是每个人复制一份分支稿，独立设计，评审后再合并到主稿。</p></section>
+  <section class="block"><h2><span class="n">03</span>最少必要概念</h2><div class="grid-2"><div class="card"><span class="tag">概念</span><h3>Worktree</h3><p class="muted">同一个项目的独立工作目录。</p></div><div class="card"><span class="tag">概念</span><h3>任务绑定</h3><p class="muted">每个任务对应自己的 worktree。</p></div><div class="card"><span class="tag">概念</span><h3>隔离修改</h3><p class="muted">一个 Agent 的文件修改不影响另一个。</p></div><div class="card"><span class="tag">概念</span><h3>合并检查</h3><p class="muted">完成后统一检查冲突和质量。</p></div></div></section>
+  <section class="block"><h2><span class="n">04</span>结构图或流程图</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>创建任务：</b>任务系统生成任务 ID。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>创建独立 worktree：</b>给任务分配自己的目录。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>Agent 在隔离目录执行：</b>读写文件不影响主目录和其他任务。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>完成后提交结果：</b>产物和修改等待检查。</span></div>
+<div class="flow-step model"><span class="idx">5</span><span><b>合并回主线：</b>处理冲突、验证质量。</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">05</span>最少技术实现</h2><p>原课程把任务目标和 worktree 目录按 ID 绑定。任务管目标，worktree 管文件隔离。</p><p>这让并行 Agent 有了基础安全边界，否则多 Agent 越多，文件冲突越难控制。</p><div class="pm-box"><b>产品翻译：</b>先判断它解决哪类产品问题，再理解它用了什么技术结构。</div></section>
+  <section class="block"><h2><span class="n">06</span>理解检查题</h2><p class="muted">凭印象选。每题都对应这节课的核心判断。</p><div class="quiz">
+<div class="question"><p>1. Worktree Isolation 解决什么问题？</p><div class="options">
+<button data-correct="true">并行修改冲突</button>
+<button data-correct="false">题目重复</button>
+<button data-correct="false">字体太大</button>
+</div><div class="answer">答案：并行修改冲突。多个 Agent 同时改文件时容易互相污染。</div></div>
+<div class="question"><p>2. 每个任务绑定目录的好处是什么？</p><div class="options">
+<button data-correct="true">互不干扰</button>
+<button data-correct="false">不能提交</button>
+<button data-correct="false">隐藏错误</button>
+</div><div class="answer">答案：互不干扰。隔离目录让修改边界清楚。</div></div>
+<div class="question"><p>3. 隔离后还需要什么步骤？</p><div class="options">
+<button data-correct="true">合并和验证</button>
+<button data-correct="false">直接删除</button>
+<button data-correct="false">永不检查</button>
+</div><div class="answer">答案：合并和验证。隔离只减少冲突，不替代质量检查。</div></div>
+</div></section>
+  <section class="block"><h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2><div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>1：</b>哪些任务会修改同一批文件？这些任务要不要隔离？</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>2：</b>隔离目录的结果如何展示给用户？</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>3：</b>合并冲突谁来处理？</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>4：</b>隔离是否带来额外成本和清理问题？</span></div>
+</div></section>
+  <section class="block"><h2><span class="n">08</span>参考来源</h2><p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s18_worktree_isolation" target="_blank">s18: Worktree Isolation</a>。</p><p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p></section>
+
+  <div class="footer"><div>课程导航：<a href="0017-autonomous-agents.html">上一课：Autonomous Agents</a> · 第 18 课 / 共 20 课 · <a href="0019-mcp-plugin.html">下一课：MCP Plugin</a></div><div>建议复习方式：明天用一句话回答“Worktree Isolation 解决了 Agent 产品里的什么问题？”</div></div>
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

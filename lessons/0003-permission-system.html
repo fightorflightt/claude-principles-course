@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 03 课 · Permission System：为什么 Agent 必须有权限系统</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link active" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 03 / 20</span>
+
+  <header class="hero">
+    <h1>Permission System：为什么 Agent 必须有权限系统？</h1>
+    <p class="promise">
+      第 2 课你学了：工具决定 Agent 的能力边界。这一课只讲一个问题：
+      <strong>当 Agent 有了强工具，怎么防止它做危险动作？</strong>
+    </p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>如果一个 Agent 能读文件、写文件、运行命令，它就不再只是“助手”，而是拿到了真实操作权。</p>
+    <p>这时最大的产品问题不是“它够不够聪明”，而是：<b>它什么时候可以自动执行，什么时候必须停下来问人，什么时候永远不允许执行？</b></p>
+    <div class="pm-box">
+      <b>PM 应该关心的点：</b>安全不能只靠“相信模型会小心”。真正可产品化的 Agent，必须在工具执行前有权限系统。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比：公司里的报销审批</h2>
+    <p>把 Agent 想成一个新同事。公司不会因为他聪明，就给他所有权限。</p>
+    <div class="flow">
+      <div class="flow-step tool">
+        <span class="idx">1</span>
+        <span><b>低风险：</b>买一支笔，金额小，直接通过。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span><b>中风险：</b>买一台显示器，需要主管确认。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">3</span>
+        <span><b>高风险：</b>把公司账户清空，永远拒绝。</span>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:14px;">Permission System 就是 Agent 产品里的审批制度：低风险放行，中风险问人，高风险直接拦截。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念：三道闸门</h2>
+    <div class="flow">
+      <div class="flow-step risk">
+        <span class="idx">1</span>
+        <span><b>硬拒绝：</b>永远不允许的动作，直接拦掉。例如删除系统根目录、关机、格式化磁盘。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span><b>规则匹配：</b>看当前动作是否属于“需要谨慎”的场景。例如删除文件、写到工作区外。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">3</span>
+        <span><b>用户审批：</b>如果命中风险规则，暂停执行，让用户决定允许还是拒绝。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图：工具执行前先过权限管线</h2>
+    <div class="diagram" aria-label="Permission Pipeline 流程图">
+      <div class="loop">
+        <div class="node">
+          <b>工具调用</b>
+          <span>Agent 想执行 bash、写文件、编辑文件。</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>权限管线</b>
+          <span>先查拒绝列表，再查风险规则，再问用户。</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>执行或拒绝</b>
+          <span>通过才执行；不通过就返回 Permission denied。</span>
+        </div>
+      </div>
+      <div class="return">关键变化：不是模型说要执行就执行，而是工具执行前多了一道门。</div>
+    </div>
+    <p class="muted" style="margin-top:14px;">原课程强调：s02 的 Agent Loop 不变，只是在工具执行前插入一个 `check_permission()`。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现：只是在执行前加一道判断</h2>
+    <p>你不需要懂代码，只要看懂这条逻辑：</p>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">1</span>
+        <span>模型决定要调用某个工具。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">2</span>
+        <span>系统先检查：这个动作是不是永远禁止？</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">3</span>
+        <span>再检查：这个动作是不是需要用户确认？</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">4</span>
+        <span>如果被允许，工具才真正执行。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">5</span>
+        <span>如果被拒绝，返回“权限被拒绝”，让模型知道这条路走不通。</span>
+      </div>
+    </div>
+    <div class="pm-box">
+      <b>产品翻译：</b>权限系统不是阻碍 Agent，而是让用户敢把更强的工具交给 Agent。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。重点是区分“拒绝、询问、放行”这三类决策。</p>
+    <div class="quiz">
+      <div class="question">
+        <p>1. 权限系统应该发生在什么时候？</p>
+        <div class="options">
+          <button data-correct="true">工具执行前</button>
+          <button data-correct="false">用户看到后</button>
+          <button data-correct="false">任务完成后</button>
+        </div>
+        <div class="answer">答案：工具执行前。真正危险的是动作已经发生，所以必须先判断，再执行。</div>
+      </div>
+
+      <div class="question">
+        <p>2. “删除系统根目录”这类动作应该怎么处理？</p>
+        <div class="options">
+          <button data-correct="false">每次询问用户</button>
+          <button data-correct="true">直接硬拒绝</button>
+          <button data-correct="false">先让模型判断</button>
+        </div>
+        <div class="answer">答案：直接硬拒绝。这类动作风险太高，不应该靠临时判断。</div>
+      </div>
+
+      <div class="question">
+        <p>3. 为什么“删除某个项目文件”通常要问用户？</p>
+        <div class="options">
+          <button data-correct="false">因为模型不会删除</button>
+          <button data-correct="false">因为工具不能删除</button>
+          <button data-correct="true">因为上下文决定风险</button>
+        </div>
+        <div class="answer">答案：因为上下文决定风险。删除临时文件可能没事，删除关键文件就很危险，所以需要规则和审批。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <p>设计 Agent 产品权限时，先把所有动作分成三类：</p>
+    <div class="flow">
+      <div class="flow-step tool">
+        <span class="idx">1</span>
+        <span><b>可自动放行：</b>只读、低风险、可重复执行的动作，例如查看文件列表。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span><b>需要用户确认：</b>写入、删除、覆盖、发布、付款、发送消息等不可轻易撤销的动作。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">3</span>
+        <span><b>必须禁止：</b>明显破坏性、越权、泄露隐私、影响系统安全的动作。</span>
+      </div>
+    </div>
+    <div class="pm-box">
+      <b>今天的判断力：</b>Agent 产品的权限设计，本质上是在回答“哪些事交给 AI 自动做，哪些事必须让人做最后决定”。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程第 3 课：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s03_permission" target="_blank">s03: Permission</a>。原课程把权限系统简化成三道闸门：拒绝列表、规则匹配、用户审批。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0002-tool-use.html">上一课：Tool Use</a> · 第 03 课 / 共 20 课 · <a href="0004-hook-system.html">下一课：Hook System</a></div>
+    <div>建议复习方式：明天直接回答一句话：“为什么权限系统要放在工具执行前？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。比如：“能不能用飞书机器人审批的例子再讲一遍？”</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

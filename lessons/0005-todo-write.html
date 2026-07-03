@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 05 课 · TodoWrite：为什么长任务需要任务清单？</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link active" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 05 / 20</span>
+
+  <header class="hero">
+    <h1>TodoWrite：为什么长任务需要任务清单？</h1>
+    <p class="promise">
+      这一课只讲一个问题：当任务变长时，Agent 为什么不能“想到哪做到哪”，
+      而要先把计划写出来，并在执行中持续更新。
+    </p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>短任务可以靠即时反应，长任务不行。比如你让 Agent “把所有页面的按钮样式统一、修掉测试报错、更新说明文档”，它一开始可能很清楚目标，但执行几轮工具后，注意力会被新报错、新文件、新输出带走。</p>
+    <p>原课程举的例子是：Agent 正在把 Python 文件改成 snake_case，跑测试后发现失败，于是开始修测试，修着修着就忘了最初的命名目标。</p>
+    <div class="pm-box"><b>PM 应该关心的点：</b>TodoWrite 不是让 Agent “更会执行”，而是让长任务变得可规划、可跟踪、可纠偏。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比</h2>
+    <p>像你带一个小版本上线。你不会只跟团队说“这周把登录体验优化好”，然后让大家自由发挥。你会拆成：确认问题、改交互、补文案、开发、测试、灰度、复盘。</p>
+    <p>任务清单的价值不是“看起来专业”，而是当中途出现新问题时，大家还能回到原始目标，不会被一个临时报错牵着走。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="grid-2">
+<div class="card"><span class="tag">概念</span><h3>TodoWrite</h3><p class="muted">Agent 用来写入和更新任务清单的工具。</p></div>
+<div class="card"><span class="tag">概念</span><h3>状态</h3><p class="muted">每个任务通常会有 pending、in_progress、completed 这类状态。</p></div>
+<div class="card"><span class="tag">概念</span><h3>Reminder</h3><p class="muted">如果 Agent 太久没更新任务清单，系统可以提醒它回到计划。</p></div>
+<div class="card"><span class="tag">边界</span><h3>不执行任务</h3><p class="muted">TodoWrite 本身不能读文件、改代码、跑测试，它只负责规划和同步进度。</p></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图或流程图</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>用户给复杂目标：</b>例如：重构一组文件、跑测试、修失败、更新文档。</span></div>
+<div class="flow-step tool"><span class="idx">2</span><span><b>Agent 先调用 TodoWrite：</b>把任务拆成多个 pending 项，而不是立刻动手。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>开始执行第一项：</b>把当前任务标为 in_progress，其他任务仍保持 pending。</span></div>
+<div class="flow-step tool"><span class="idx">4</span><span><b>完成后更新状态：</b>做完一项就改成 completed，再选择下一个 pending。</span></div>
+<div class="flow-step risk"><span class="idx">5</span><span><b>如果太久没更新：</b>系统注入 reminder，提醒 Agent 别偏离计划。</span></div>
+</div>
+    <p class="muted" style="margin-top:14px;">你可以把它放回第 1 课的 Agent Loop 里理解：TodoWrite 不是新循环，而是一个新工具。它让循环里的每一步更有计划。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现</h2>
+    <p>原课程在第 04 课的基础上，只做了几件关键变化：</p>
+    <div class="flow">
+<div class="flow-step tool"><span class="idx">1</span><span><b>新增 todo_write 工具：</b>接收一个任务列表，每项包含内容和状态。</span></div>
+<div class="flow-step model"><span class="idx">2</span><span><b>加入规划提示：</b>系统提示会引导 Agent 先计划，再执行。</span></div>
+<div class="flow-step result"><span class="idx">3</span><span><b>展示当前任务：</b>终端会显示哪些待做、正在做、已完成。</span></div>
+<div class="flow-step risk"><span class="idx">4</span><span><b>加入提醒机制：</b>教学版中，如果连续几轮没更新 todo，会提醒 Agent 更新。</span></div>
+</div>
+    <div class="pm-box"><b>产品翻译：</b>TodoWrite 增加的是规划能力，不是执行能力。真正读文件、改文件、跑测试的仍然是前面课程里的工具。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭印象选。每题都在帮你把“技术机制”翻译成“产品判断”。</p>
+    <div class="quiz">
+<div class="question"><p>1. TodoWrite 最适合解决什么问题？</p><div class="options">
+<button data-correct="true">长任务容易漏项</button>
+<button data-correct="false">按钮样式不统一</button>
+<button data-correct="false">文件体积太大</button>
+</div><div class="answer">答案：长任务容易漏项。TodoWrite 的核心是把长任务拆成可见步骤，减少遗漏和跑偏。</div></div>
+<div class="question"><p>2. 任务清单里为什么要有状态？</p><div class="options">
+<button data-correct="true">看清当前进度</button>
+<button data-correct="false">替代用户目标</button>
+<button data-correct="false">减少页面颜色</button>
+</div><div class="answer">答案：看清当前进度。状态让用户和 Agent 都知道哪些待做、正在做、已完成。</div></div>
+<div class="question"><p>3. 什么时候最应该要求 Agent 先写 Todo？</p><div class="options">
+<button data-correct="true">任务超过三步</button>
+<button data-correct="false">只问一个定义</button>
+<button data-correct="false">只是翻译一句</button>
+</div><div class="answer">答案：任务超过三步。多步骤任务更容易遗漏，所以要先列计划再执行。</div></div>
+</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <div class="flow">
+<div class="flow-step model"><span class="idx">1</span><span><b>什么时候强制先计划：</b>只要任务包含多文件、多步骤、测试验证或文档更新，就应该先写 Todo。</span></div>
+<div class="flow-step risk"><span class="idx">2</span><span><b>状态不要设计太复杂：</b>pending、in_progress、completed 已经足够初学阶段理解。</span></div>
+<div class="flow-step tool"><span class="idx">3</span><span><b>检查是否持续更新：</b>如果 Agent 做了很多步却不更新清单，用户会失去掌控感。</span></div>
+<div class="flow-step result"><span class="idx">4</span><span><b>区分 TodoWrite 和 Task System：</b>TodoWrite 是当前会话里的计划；第 12 课的 Task System 才是可持久化任务系统。</span></div>
+</div>
+    <div class="pm-box"><b>今天的判断力：</b>当你评估 Agent 产品时，不要只看它会不会“开始做”，还要看它会不会“先计划、边做边同步、做完能收尾”。</div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程：<a href="https://github.com/shareAI-lab/learn-claude-code/tree/main/s05_todo_write" target="_blank">s05: TodoWrite</a>。</p>
+    <p>原课程中特别强调：TodoWrite 不增加执行能力，它增加的是规划能力；教学版的 reminder 是为了演示“长任务中提醒 Agent 回到计划”。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：<a href="0004-hook-system.html">上一课：Hook System</a> · 第 05 课 / 共 20 课 · <a href="0006-subagent.html">下一课：Subagent</a></div>
+    <div>建议复习方式：明天用一句话回答“TodoWrite 解决了 Agent 产品里的什么问题？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。我可以继续用产品案例、生活类比或更少技术词解释。</p>
+</main>
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>

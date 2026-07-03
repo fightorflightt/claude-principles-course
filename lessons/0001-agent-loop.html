@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第 01 课 · Agent Loop：为什么 Claude 能连续做事</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<div class="course-shell">
+<aside class="course-nav" aria-label="课程目录"><div class="course-nav-title">Learn Claude Code</div><nav><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#2f6fed"></span>工具与执行</div><a class="course-nav-link active" href="../lessons/0001-agent-loop.html"><span>s01</span>Agent Loop</a><a class="course-nav-link" href="../lessons/0002-tool-use.html"><span>s02</span>Tool Use</a><a class="course-nav-link" href="../lessons/0003-permission-system.html"><span>s03</span>Permission</a><a class="course-nav-link" href="../lessons/0004-hook-system.html"><span>s04</span>Hooks</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#10b981"></span>规划与协调</div><a class="course-nav-link" href="../lessons/0005-todo-write.html"><span>s05</span>TodoWrite</a><a class="course-nav-link" href="../lessons/0006-subagent.html"><span>s06</span>Subagent</a><a class="course-nav-link" href="../lessons/0007-skill-loading.html"><span>s07</span>Skills</a><a class="course-nav-link" href="../lessons/0010-system-prompt.html"><span>s10</span>System Prompt</a><a class="course-nav-link" href="../lessons/0011-error-recovery.html"><span>s11</span>Error Recovery</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#a855f7"></span>记忆管理</div><a class="course-nav-link" href="../lessons/0008-context-compact.html"><span>s08</span>Context Compact</a><a class="course-nav-link" href="../lessons/0009-memory-system.html"><span>s09</span>Memory</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#f59e0b"></span>并发</div><a class="course-nav-link" href="../lessons/0013-background-tasks.html"><span>s13</span>Background Tasks</a><a class="course-nav-link" href="../lessons/0014-cron-scheduler.html"><span>s14</span>Cron Scheduler</a></div><div class="course-nav-group"><div class="course-nav-group-title"><span style="--group-color:#ef4444"></span>多 Agent 平台</div><a class="course-nav-link" href="../lessons/0012-task-system.html"><span>s12</span>Task System</a><a class="course-nav-link" href="../lessons/0015-agent-teams.html"><span>s15</span>Agent Teams</a><a class="course-nav-link" href="../lessons/0016-team-protocols.html"><span>s16</span>Team Protocols</a><a class="course-nav-link" href="../lessons/0017-autonomous-agents.html"><span>s17</span>Autonomous Agents</a><a class="course-nav-link" href="../lessons/0018-worktree-isolation.html"><span>s18</span>Worktree Isolation</a><a class="course-nav-link" href="../lessons/0019-mcp-plugin.html"><span>s19</span>MCP Plugin</a><a class="course-nav-link" href="../lessons/0020-comprehensive-agent.html"><span>s20</span>Comprehensive</a></div></nav></aside>
+<main class="course">
+  <span class="eyebrow"><span class="dot"></span>Claude 原理 · LESSON 01 / 20</span>
+
+  <header class="hero">
+    <h1>Agent Loop：为什么 Claude 能连续做事？</h1>
+    <p class="promise">
+      这一课只解决一个问题：Claude Code 为什么不像普通聊天机器人那样“回答一次就结束”，
+      而是能读结果、继续判断、继续行动。
+    </p>
+  </header>
+
+  <section class="block">
+    <h2><span class="n">01</span>产品经理视角的业务问题</h2>
+    <p>普通聊天机器人像一个“顾问”：你问一句，它答一句。它可以给建议，但如果你让它“帮我检查项目文件、找出问题、修改并验证”，它自己碰不到真实世界。</p>
+    <p>Agent 要解决的问题是：<b>把 AI 从“只会说”变成“能根据结果继续推进任务”。</b></p>
+    <div class="pm-box">
+      <b>PM 应该关心的点：</b>一个 AI 产品能不能完成长任务，不只取决于模型聪不聪明，还取决于它有没有一个稳定的“行动循环”。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">02</span>生活类比：你和实习生之间的往返</h2>
+    <p>想象你带一个产品实习生做竞品分析。</p>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">1</span>
+        <span><b>你给目标：</b>“帮我整理 3 个竞品的登录流程。”</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">2</span>
+        <span><b>实习生去执行：</b>打开产品、截图、记录步骤。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">3</span>
+        <span><b>他带回结果：</b>“A 产品要手机号，B 产品要邮箱，C 产品支持微信。”</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">4</span>
+        <span><b>你继续判断：</b>“那再帮我比较哪一个转化阻力最小。”</span>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:14px;">Agent Loop 就是把这种“交代目标 -> 执行 -> 带回结果 -> 再判断”的往返，自动化地跑起来。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">03</span>最少必要概念</h2>
+    <div class="grid-2">
+      <div class="card">
+        <span class="tag">大脑</span>
+        <h3>模型</h3>
+        <p class="muted">负责理解目标、判断下一步、决定是否需要工具。</p>
+      </div>
+      <div class="card">
+        <span class="tag">手脚</span>
+        <h3>工具</h3>
+        <p class="muted">负责接触真实世界，比如读文件、执行命令、搜索资料。</p>
+      </div>
+      <div class="card">
+        <span class="tag">反馈</span>
+        <h3>工具结果</h3>
+        <p class="muted">工具执行后返回给模型的信息，例如文件内容或报错。</p>
+      </div>
+      <div class="card">
+        <span class="tag">刹车</span>
+        <h3>停止条件</h3>
+        <p class="muted">模型判断“还要继续调用工具吗”。不需要时，循环结束。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">04</span>结构图：一个最小 Agent 是怎么转起来的</h2>
+    <div class="diagram" aria-label="Agent Loop 流程图">
+      <div class="loop">
+        <div class="node">
+          <b>用户目标</b>
+          <span>例如：帮我检查这个项目为什么打不开。</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>模型判断</b>
+          <span>先看哪些文件？要不要调用工具？</span>
+        </div>
+        <div class="arrow">→</div>
+        <div class="node">
+          <b>工具执行</b>
+          <span>读取文件、运行检查、返回结果。</span>
+        </div>
+      </div>
+      <div class="return">工具结果回到模型，模型继续判断；直到模型说“不需要工具了”。</div>
+    </div>
+    <p class="muted" style="margin-top:14px;">原课程把这个总结为：“一个工具 + 一个循环 = 一个 Agent”。这就是后面 19 课都会继续叠加的底座。</p>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">05</span>最少技术实现：不用懂代码，只看逻辑</h2>
+    <p>技术上，它通常是一个反复运行的流程：</p>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">1</span>
+        <span>把用户目标和历史消息交给模型。</span>
+      </div>
+      <div class="flow-step model">
+        <span class="idx">2</span>
+        <span>模型决定：直接回答，还是调用工具。</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">3</span>
+        <span>如果调用工具，系统执行工具。</span>
+      </div>
+      <div class="flow-step result">
+        <span class="idx">4</span>
+        <span>把工具结果再交回模型。</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">5</span>
+        <span>如果模型不再调用工具，任务结束。</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">06</span>理解检查题</h2>
+    <p class="muted">凭第一反应选就好。这里的目的不是考试，是帮你把概念从“看懂”变成“能想起来”。</p>
+    <div class="quiz">
+      <div class="question">
+        <p>1. Agent Loop 主要解决什么问题？</p>
+        <div class="options">
+          <button data-correct="false">让界面更好看</button>
+          <button data-correct="true">让 AI 能持续推进</button>
+          <button data-correct="false">让模型更便宜</button>
+        </div>
+        <div class="answer">答案：让 AI 能持续推进。它的关键不是一次回答，而是看到工具结果后继续判断。</div>
+      </div>
+
+      <div class="question">
+        <p>2. 在 Agent Loop 里，工具结果最重要的作用是什么？</p>
+        <div class="options">
+          <button data-correct="false">展示给用户看</button>
+          <button data-correct="false">替代模型思考</button>
+          <button data-correct="true">反馈给模型判断</button>
+        </div>
+        <div class="answer">答案：反馈给模型判断。模型根据结果决定下一步，是继续调用工具，还是给出最终回答。</div>
+      </div>
+
+      <div class="question">
+        <p>3. 为什么需要停止条件？</p>
+        <div class="options">
+          <button data-correct="true">避免无限循环</button>
+          <button data-correct="false">提高页面速度</button>
+          <button data-correct="false">减少按钮数量</button>
+        </div>
+        <div class="answer">答案：避免无限循环。Agent 必须知道什么时候继续，什么时候收尾。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">07</span>PM 小练习：你应该能判断什么</h2>
+    <p>看一个 AI 产品时，先问这 3 个问题：</p>
+    <div class="flow">
+      <div class="flow-step model">
+        <span class="idx">1</span>
+        <span>它是只回答一次，还是能根据执行结果继续行动？</span>
+      </div>
+      <div class="flow-step tool">
+        <span class="idx">2</span>
+        <span>它能调用哪些工具？这些工具真的覆盖用户任务吗？</span>
+      </div>
+      <div class="flow-step risk">
+        <span class="idx">3</span>
+        <span>它什么时候停止？失败、报错、卡住时有没有退出机制？</span>
+      </div>
+    </div>
+    <div class="pm-box">
+      <b>今天的判断力：</b>如果一个产品没有稳定的 Agent Loop，它更像“AI 助手”；如果它能循环调用工具、读取结果、继续推进，它才开始接近“AI Agent”。
+    </div>
+  </section>
+
+  <section class="block">
+    <h2><span class="n">08</span>参考来源</h2>
+    <p>本课主要来自原课程第 1 课：<a href="https://raw.githubusercontent.com/shareAI-lab/learn-claude-code/main/docs/zh/s01-the-agent-loop.md" target="_blank">s01: The Agent Loop</a>。原课程的核心观点是：一个工具加一个循环，就构成最小 Agent。</p>
+    <p>工具调用机制可继续参考 Anthropic 官方文档：<a href="https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/overview" target="_blank">Tool use overview</a>。</p>
+    <p>术语可随时查看：<a href="../reference/agent-glossary.html">Agent 术语速查表</a>。</p>
+  </section>
+
+  <div class="footer">
+    <div>课程导航：第 01 课 / 共 20 课 · <a href="0002-tool-use.html">下一课：Tool Use</a></div>
+    <div>建议复习方式：明天不用看全文，直接回答一句话：“Agent Loop 为什么让 AI 不只是聊天机器人？”</div></div>
+
+  <p class="teacher">任何地方没看懂，直接回到对话里问我。比如：“能不能用产品 PRD 的例子再讲一遍 Agent Loop？”</p>
+</main>
+</div>
+
+<script>
+  document.querySelectorAll(".question").forEach(function (question) {
+    var buttons = question.querySelectorAll("button");
+    var answer = question.querySelector(".answer");
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        buttons.forEach(function (item) {
+          item.disabled = true;
+          if (item.dataset.correct === "true") item.classList.add("right");
+        });
+        if (button.dataset.correct !== "true") button.classList.add("wrong");
+        answer.classList.add("show");
+      });
+    });
+  });
+</script>
+</body>
+</html>
